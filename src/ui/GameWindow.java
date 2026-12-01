@@ -86,38 +86,38 @@ public class GameWindow {
         hud.setAlignment(Pos.CENTER_LEFT);
         hud.setStyle("-fx-background-color: #0a1322; -fx-border-color: #1e2d4a; -fx-border-width: 0 0 2 0;");
 
-        essenceLabel = createHudLabel("☀️ Essence: 200", Color.GOLD);
-        sapLabel = createHudLabel("🧪 Sap: 0", Color.LIMEGREEN);
-        amberLabel = createHudLabel("💎 Amber: 0", Color.ORANGE);
-        griefLabel = createHudLabel("💀 Grief: 0/35", Color.INDIANRED);
-        coreHpLabel = createHudLabel("❤️ Core: 1000/1000", Color.RED);
-        bloomProgressLabel = createHudLabel("🌸 Bloom: 0%", Color.CYAN);
-        waveLabel = createHudLabel("🌊 Wave in: 30s", Color.LIGHTSKYBLUE);
+        essenceLabel = createHudLabel("\u2600 Essence: 200", Color.GOLD);
+        sapLabel = createHudLabel("\u25C8 Sap: 0", Color.LIMEGREEN);
+        amberLabel = createHudLabel("\u25C6 Amber: 0", Color.ORANGE);
+        griefLabel = createHudLabel("\u2620 Grief: 0/35", Color.INDIANRED);
+        coreHpLabel = createHudLabel("\u2665 Core: 1000/1000", Color.RED);
+        bloomProgressLabel = createHudLabel("\u273F Bloom: 0%", Color.CYAN);
+        waveLabel = createHudLabel("\u2694 Wave in: 30s", Color.LIGHTSKYBLUE);
 
         hud.getChildren().addAll(essenceLabel, sapLabel, amberLabel, griefLabel, coreHpLabel, bloomProgressLabel, waveLabel);
         return hud;
     }
-
+    
     private Label createHudLabel(String text, Color color) {
         Label label = new Label(text);
         label.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
         label.setTextFill(color);
         return label;
     }
-
+    
     private void updateHUD() {
         TreeNode root = treeManager.getRootNode();
-        essenceLabel.setText(String.format("☀️ Essence: %.0f", treeManager.getSolarEssence()));
-        sapLabel.setText(String.format("🧪 Sap: %.0f", treeManager.getConcentratedSap()));
-        amberLabel.setText(String.format("💎 Amber: %.0f", treeManager.getAncientAmber()));
-        griefLabel.setText(String.format("💀 Grief: %d/35 %s", treeManager.getGriefPoints(),
+        essenceLabel.setText(String.format("\u2600 Essence: %.0f", treeManager.getSolarEssence()));
+        sapLabel.setText(String.format("\u25C8 Sap: %.0f", treeManager.getConcentratedSap()));
+        amberLabel.setText(String.format("\u25C6 Amber: %.0f", treeManager.getAncientAmber()));
+        griefLabel.setText(String.format("\u2620 Grief: %d/35 %s", treeManager.getGriefPoints(),
                 treeManager.getNecroticShockTimer() > 0 ? "(SHOCK!)" : ""));
-        coreHpLabel.setText(String.format("❤️ Core: %.0f/%.0f", root.getHp(), root.getMaxHp()));
+        coreHpLabel.setText(String.format("\u2665 Core: %.0f/%.0f", root.getHp(), root.getMaxHp()));
         double progress = Math.min(100.0, (treeManager.getTotalEnergyAccumulated() / 1000000.0) * 100.0);
-        bloomProgressLabel.setText(String.format("🌸 Bloom: %.1f%%", progress));
-        waveLabel.setText(String.format("🌊 Wave %d in: %.0fs", waveManager.getWaveCount() + 1, waveManager.getWaveTimer()));
+        bloomProgressLabel.setText(String.format("\u273F Bloom: %.1f%%", progress));
+        waveLabel.setText(String.format("\u2694 Wave %d in: %.0fs", waveManager.getWaveCount() + 1, waveManager.getWaveTimer()));
     }
-
+    
     private void checkGameConditions() {
         if (treeManager.getGriefPoints() >= 35) {
             triggerGameOver("The lineage has been butchered; the Eldertree dies childless. (Generational Collapse)");

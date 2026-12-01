@@ -3,11 +3,11 @@ package model;
 import javafx.scene.paint.Color;
 
 public enum Role {
-    HARVESTER("Harvester", "🌿", Color.GREENYELLOW),
-    PROTECTOR("Protector", "🛡️", Color.DODGERBLUE),
-    MYSTIC("Mystic", "🔮", Color.MEDIUMPURPLE),
-    CATALYST("Catalyst", "⚡", Color.GOLD),
-    SENTINEL("Sentinel", "👁️", Color.CRIMSON);
+    HARVESTER("Harvester", "\u2618", Color.GREENYELLOW),   // ☘
+    PROTECTOR("Protector", "\u25C9", Color.DODGERBLUE),    // ◉
+    MYSTIC("Mystic", "\u2726", Color.MEDIUMPURPLE),        // ✦
+    CATALYST("Catalyst", "\u26A1", Color.GOLD),            // ⚡
+    SENTINEL("Sentinel", "\u2739", Color.CRIMSON);         // ✹
 
     private final String name;
     private final String icon;

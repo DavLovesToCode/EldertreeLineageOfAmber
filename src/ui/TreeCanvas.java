@@ -2,10 +2,11 @@ package ui;
 
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.paint.*;
+import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import manager.TreeManager;
 import manager.WaveManager;
+import model.DefenderUnit;
 import model.Enemy;
 import model.TreeNode;
 
@@ -23,6 +24,8 @@ public class TreeCanvas extends Canvas {
         GraphicsContext gc = getGraphicsContext2D();
         gc.clearRect(0, 0, getWidth(), getHeight());
 
+        double elapsedSeconds = System.nanoTime() / 1_000_000_000.0;
+
         // Draw Parent-Child Links
         gc.setLineWidth(2.0);
         for (TreeNode node : treeManager.getNodes()) {
@@ -38,15 +41,16 @@ public class TreeCanvas extends Canvas {
         // Draw Nodes
         TreeNode rootNode = treeManager.getRootNode();
         for (TreeNode node : treeManager.getNodes()) {
-            double radius = (node == rootNode) ? 30.0 : 15.0 + (node.getTier() * 3.0);
+            boolean isRoot = (node == rootNode);
+            double radius = isRoot ? 38.0 : 15.0 + (node.getTier() * 3.0);
 
-            RadialGradient grad = new RadialGradient(0, 0, node.getX(), node.getY(), radius, false, CycleMethod.NO_CYCLE,
-                    new Stop(0, node.getRole().getColor()), new Stop(1, Color.TRANSPARENT));
-            gc.setFill(grad);
-            gc.fillOval(node.getX() - radius * 1.5, node.getY() - radius * 1.5, radius * 3.0, radius * 3.0);
-
-            gc.setFill(node.getRole().getColor());
-            gc.fillOval(node.getX() - radius, node.getY() - radius, radius * 2.0, radius * 2.0);
+            if (isRoot) {
+                // Draw the custom Eldertree sprite for the root node
+                EldertreeSprite.drawOnCanvas(gc, node.getX(), node.getY(), node.getTier(), elapsedSeconds);
+            } else {
+                // Draw specialized class sprites (Harvester, Protector, Mystic, Catalyst, Sentinel)
+                RoleSprite.drawOnCanvas(gc, node, radius, elapsedSeconds);
+            }
 
             if (node == selectedNode) {
                 gc.setStroke(Color.WHITE);
@@ -56,12 +60,36 @@ public class TreeCanvas extends Canvas {
 
             // Health Bar
             double hpPercent = Math.max(0, node.getHp() / node.getMaxHp());
+            double barY = isRoot ? node.getY() + 48 : node.getY() + radius + 4;
             gc.setFill(Color.RED);
-            gc.fillRect(node.getX() - radius, node.getY() + radius + 4, radius * 2, 4);
+            gc.fillRect(node.getX() - radius, barY, radius * 2, 4);
             gc.setFill(Color.LIME);
-            gc.fillRect(node.getX() - radius, node.getY() + radius + 4, radius * 2 * hpPercent, 4);
+            gc.fillRect(node.getX() - radius, barY, radius * 2 * hpPercent, 4);
         }
-
+	     // Draw Sentinel Defender Units
+	        for (DefenderUnit unit : waveManager.getDefenderUnits()) {
+	            double ux = unit.getX();
+	            double uy = unit.getY();
+	
+	            gc.setFill(Color.rgb(248, 113, 113, 0.35));
+	            gc.fillOval(ux - 9, uy - 9, 18, 18);
+	
+	            gc.setFill(Color.web("#F97316"));
+	            gc.fillPolygon(
+	                    new double[]{ux, ux + 6, ux, ux - 6},
+	                    new double[]{uy - 7, uy, uy + 7, uy},
+	                    4
+	            );
+	            gc.setFill(Color.web("#FEF08A"));
+	            gc.fillOval(ux - 2, uy - 2, 4, 4);
+	
+	            double hpRatio = Math.max(0, unit.getHp() / unit.getMaxHp());
+	            gc.setFill(Color.DARKRED);
+	            gc.fillRect(ux - 7, uy + 8, 14, 2.5);
+	            gc.setFill(Color.CYAN);
+	            gc.fillRect(ux - 7, uy + 8, 14 * hpRatio, 2.5);
+        }
+        
         // Draw Enemies
         for (Enemy enemy : waveManager.getEnemies()) {
             gc.setFill(Color.RED);
@@ -75,7 +103,7 @@ public class TreeCanvas extends Canvas {
     public TreeNode findNodeAt(double x, double y) {
         TreeNode rootNode = treeManager.getRootNode();
         for (TreeNode node : treeManager.getNodes()) {
-            double radius = (node == rootNode) ? 30.0 : 15.0 + (node.getTier() * 3.0);
+            double radius = (node == rootNode) ? 38.0 : 15.0 + (node.getTier() * 3.0);
             if (Math.hypot(node.getX() - x, node.getY() - y) <= radius) {
                 return node;
             }

@@ -165,12 +165,19 @@ public class TreeManager {
         }
     }
 
-    public void ascend(int waveCount, double centerX, double centerY) {
-        ancientAmber += (nodes.size() * 2) + (waveCount * 5);
+    public boolean canAscend() {
+        return nodes.size() > 1;
+    }
+
+    public boolean ascend(int waveCount, double centerX, double centerY) {
+        if (!canAscend()) return false;
+
+        ancientAmber += ((nodes.size() - 1) * 2) + (waveCount * 5);
         solarEssence = 200.0 + (amberRootsLvl * 500.0);
         griefPoints = 0;
         necroticShockTimer = 0.0;
         resetTree(centerX, centerY);
+        return true;
     }
 
     // Getters & Setters

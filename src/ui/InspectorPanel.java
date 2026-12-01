@@ -22,6 +22,7 @@ public class InspectorPanel extends VBox {
     private final Button sproutBtn;
     private final Button evolveBtn;
     private final Button pruneBtn;
+    private final Button ascendBtn;
     private final TextArea queryOutput;
 
     public InspectorPanel(TreeManager treeManager, Runnable onAscendAction) {
@@ -44,15 +45,15 @@ public class InspectorPanel extends VBox {
         inspectorStats.setWrapText(true);
         inspectorStats.setTextFill(Color.LIGHTGRAY);
 
-        sproutBtn = createStyledBtn("🌱 Sprout Offspring", "#10b981");
+        sproutBtn = createStyledBtn("\u2618 Sprout Offspring", "#10b981");
         sproutBtn.setOnAction(e -> handleSprout());
 
-        evolveBtn = createStyledBtn("⚡ Nurture / Evolve", "#3b82f6");
+        evolveBtn = createStyledBtn("\u26A1 Nurture / Evolve", "#3b82f6");
         evolveBtn.setOnAction(e -> {
             if (treeManager.evolveNode(selectedNode)) updateInspector();
         });
 
-        pruneBtn = createStyledBtn("✂️ Prune Node (Gain Sap)", "#ef4444");
+        pruneBtn = createStyledBtn("\u2702 Prune Node (Gain Sap)", "#ef4444");
         pruneBtn.setOnAction(e -> {
             if (treeManager.pruneNode(selectedNode)) {
                 selectedNode = null;
@@ -65,10 +66,10 @@ public class InspectorPanel extends VBox {
         queryLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
         queryLabel.setTextFill(Color.GOLD);
 
-        Button sortTierBtn = createStyledBtn("📊 Sort by Tier (High → Low)", "#475569");
+        Button sortTierBtn = createStyledBtn("\u25B2 Sort by Tier (High \u2192 Low)", "#475569");
         sortTierBtn.setOnAction(e -> displayNodeList("Sorted by Tier:", treeManager.sortByTierDescending()));
 
-        Button searchHarvesterBtn = createStyledBtn("🔍 Search Harvesters", "#475569");
+        Button searchHarvesterBtn = createStyledBtn("\u2315 Search Harvesters", "#475569");
         searchHarvesterBtn.setOnAction(e -> displayNodeList("Harvester Nodes:", treeManager.searchByRole(Role.HARVESTER)));
 
         queryOutput = new TextArea();
@@ -76,7 +77,7 @@ public class InspectorPanel extends VBox {
         queryOutput.setPrefRowCount(5);
         queryOutput.setStyle("-fx-control-inner-background: #050b14; -fx-text-fill: #e2e8f0; -fx-font-size: 11px;");
 
-        Button ascendBtn = createStyledBtn("✨ Ascend Eldertree", "#8b5cf6");
+        ascendBtn = createStyledBtn("\u2728 Ascend Eldertree", "#8b5cf6");
         ascendBtn.setOnAction(e -> onAscendAction.run());
 
         getChildren().addAll(
@@ -92,18 +93,26 @@ public class InspectorPanel extends VBox {
     private Button createStyledBtn(String text, String hexColor) {
         Button btn = new Button(text);
         btn.setMaxWidth(Double.MAX_VALUE);
-        btn.setStyle(String.format("-fx-background-color: %s; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 7 10;", hexColor));
+        String base = String.format(
+                "-fx-background-color: %s; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 8 10; -fx-background-radius: 6; -fx-cursor: hand;",
+                hexColor
+        );
+        String hover = String.format(
+                "-fx-background-color: derive(%s, 15%%); -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 8 10; -fx-background-radius: 6; -fx-cursor: hand;",
+                hexColor
+        );
+        btn.setStyle(base);
+        btn.setOnMouseEntered(e -> btn.setStyle(hover));
+        btn.setOnMouseExited(e -> btn.setStyle(base));
         return btn;
     }
 
     private void handleSprout() {
         if (selectedNode == null) return;
-        ChoiceDialog<Role> dialog = new ChoiceDialog<>(Role.HARVESTER, Role.values());
-        dialog.setTitle("Sprout New Offspring");
-        dialog.setHeaderText("Choose a specialized class for Generation " + (selectedNode.getGeneration() + 1));
-        dialog.setContentText("Class:");
-
-        Optional<Role> result = dialog.showAndWait();
+        Optional<Role> result = ClassSelectionDialog.show(
+                getScene().getWindow(),
+                selectedNode.getGeneration() + 1
+        );
         result.ifPresent(role -> {
             if (treeManager.sproutNode(selectedNode, role)) {
                 updateInspector();
@@ -129,11 +138,17 @@ public class InspectorPanel extends VBox {
         return selectedNode;
     }
 
+    public void refreshAscendState() {
+        ascendBtn.setDisable(!treeManager.canAscend());
+    }
+
     public void updateInspector() {
         if (selectedNode == null || !treeManager.getNodes().contains(selectedNode)) {
             selectedNode = null;
             inspectorTitle.setText("Select a Node");
             inspectorStats.setText("Click any node on the tree canvas to view stats and execute CRUD operations.");
+            sproutBtn.setText("\u2618 Sprout Offspring");
+            evolveBtn.setText("\u26A1 Nurture / Evolve");
             sproutBtn.setDisable(true);
             evolveBtn.setDisable(true);
             pruneBtn.setDisable(true);
@@ -146,12 +161,13 @@ public class InspectorPanel extends VBox {
                     selectedNode.getId(), selectedNode.getTier(), selectedNode.getHp(), selectedNode.getMaxHp(),
                     selectedNode.getResourceYield(), selectedNode.getHealPower()));
 
-            sproutBtn.setText(String.format("🌱 Sprout (%.0f Essence)", sproutCost));
-            evolveBtn.setText(String.format("⚡ Evolve (%.0f Essence)", evolveCost));
+            sproutBtn.setText(String.format("\u2618 Sprout (%.0f Essence)", sproutCost));
+            evolveBtn.setText(String.format("\u26A1 Evolve (%.0f Essence)", evolveCost));
 
             sproutBtn.setDisable(false);
             evolveBtn.setDisable(selectedNode.getTier() >= 5);
             pruneBtn.setDisable(selectedNode == treeManager.getRootNode());
         }
+        refreshAscendState();
     }
 }

@@ -2,10 +2,15 @@ package manager;
 
 import model.*;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class WaveManager {
     private final List<Enemy> enemies = new CopyOnWriteArrayList<>();
+    private final List<DefenderUnit> defenderUnits = new CopyOnWriteArrayList<>();
+    private final Map<Integer, Double> sentinelSpawnTimers = new ConcurrentHashMap<>();
+
     private int waveCount = 0;
     private double waveTimer = 30.0;
 
@@ -16,8 +21,17 @@ public class WaveManager {
             waveTimer = 30.0;
         }
 
+        // 1. Spawn & update Sentinel Defender Units
+        updateSentinelUnits(dt, treeManager);
+
+        // 2. Move & attack with Enemies
         TreeNode rootNode = treeManager.getRootNode();
         for (Enemy enemy : enemies) {
+            if (enemy.isDead()) {
+                enemies.remove(enemy);
+                continue;
+            }
+
             TreeNode target = treeManager.searchById(enemy.getTargetNodeId());
             if (target == null) target = rootNode;
 
@@ -32,6 +46,40 @@ public class WaveManager {
                 }
             }
         }
+    }
+
+    private void updateSentinelUnits(double dt, TreeManager treeManager) {
+        // Spawn new Thorn Wardens from alive Sentinel nodes when enemies are active
+        if (!enemies.isEmpty()) {
+            for (TreeNode node : treeManager.getNodes()) {
+                if (node.getRole() != Role.SENTINEL || node.getHp() <= 0) continue;
+
+                int maxUnits = 1 + node.getTier();
+                long activeOwned = defenderUnits.stream()
+                        .filter(u -> u.getOwnerNodeId() == node.getId())
+                        .count();
+
+                if (activeOwned < maxUnits) {
+                    double timer = sentinelSpawnTimers.getOrDefault(node.getId(), 0.0) + dt;
+                    double spawnInterval = Math.max(1.5, 4.0 - (node.getTier() * 0.4));
+
+                    if (timer >= spawnInterval) {
+                        defenderUnits.add(new DefenderUnit(node.getId(), node.getX(), node.getY(), node.getTier()));
+                        timer = 0.0;
+                    }
+                    sentinelSpawnTimers.put(node.getId(), timer);
+                }
+            }
+        }
+
+        // Update active units & clean up dead units/enemies
+        for (DefenderUnit unit : defenderUnits) {
+            unit.update(dt, enemies);
+            if (!unit.isAlive()) {
+                defenderUnits.remove(unit);
+            }
+        }
+        enemies.removeIf(Enemy::isDead);
     }
 
     private void spawnBlightWave(TreeManager treeManager) {
@@ -71,11 +119,14 @@ public class WaveManager {
 
     public void reset() {
         enemies.clear();
+        defenderUnits.clear();
+        sentinelSpawnTimers.clear();
         waveCount = 0;
         waveTimer = 30.0;
     }
 
     public List<Enemy> getEnemies() { return enemies; }
+    public List<DefenderUnit> getDefenderUnits() { return defenderUnits; }
     public int getWaveCount() { return waveCount; }
     public double getWaveTimer() { return waveTimer; }
 }
