@@ -3,9 +3,12 @@ package ui;
 import javafx.animation.AnimationTimer;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
@@ -23,9 +26,14 @@ public class GameWindow {
     private TreeCanvas canvas;
     private InspectorPanel inspectorPanel;
     private Label essenceLabel, sapLabel, amberLabel, griefLabel, bloomProgressLabel, coreHpLabel, waveLabel;
+    private Button pauseBtn;
 
+    private TreeNode draggedNode = null;
+    private boolean isPaused = false;
     private boolean isGameOver = false;
     private boolean isVictory = false;
+    
+    private static final double MAX_BRANCH_DISTANCE = 130.0;
 
     public void show(Stage primaryStage) {
         primaryStage.setTitle("Eldertree: Lineage of Amber");
@@ -41,12 +49,7 @@ public class GameWindow {
         canvas.widthProperty().bind(canvasContainer.widthProperty());
         canvas.heightProperty().bind(canvasContainer.heightProperty());
 
-        canvas.setOnMouseClicked(e -> {
-            if (!waveManager.damageEnemyAt(e.getX(), e.getY(), 50.0)) {
-                TreeNode clicked = canvas.findNodeAt(e.getX(), e.getY());
-                inspectorPanel.setSelectedNode(clicked);
-            }
-        });
+        setupCanvasMouseControls();
         root.setCenter(canvasContainer);
 
         inspectorPanel = new InspectorPanel(treeManager, this::handleAscension);
@@ -64,20 +67,101 @@ public class GameWindow {
                 double dt = (now - lastNano) / 1e9;
                 lastNano = now;
 
-                if (!isGameOver) {
+                if (!isGameOver && !isPaused) {
                     treeManager.updateTick(dt);
                     waveManager.updateTick(dt, treeManager);
                     checkGameConditions();
-                    canvas.render(inspectorPanel.getSelectedNode());
-                    updateHUD();
                 }
+
+                canvas.render(inspectorPanel.getSelectedNode(), draggedNode, isPaused);
+                updateHUD();
             }
         };
         timer.start();
 
         Scene scene = new Scene(root, 1120, 700);
+        scene.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.P) {
+                togglePause();
+            }
+        });
+
         primaryStage.setScene(scene);
         primaryStage.show();
+    }
+
+    private void setupCanvasMouseControls() {
+        canvas.setOnMousePressed(e -> {
+            // 1. Check enemy click attack first
+            if (waveManager.damageEnemyAt(e.getX(), e.getY(), 50.0)) {
+                draggedNode = null;
+                return;
+            }
+
+            // 2. Select node
+            TreeNode clicked = canvas.findNodeAt(e.getX(), e.getY());
+            inspectorPanel.setSelectedNode(clicked);
+
+            // 3. Only allow dragging non-root branches when no wave is ongoing
+            boolean waveOngoing = !waveManager.getEnemies().isEmpty();
+            if (!waveOngoing && clicked != null && clicked != treeManager.getRootNode()) {
+                draggedNode = clicked;
+                canvas.setCursor(Cursor.CLOSED_HAND);
+            } else {
+                draggedNode = null;
+            }
+        });
+
+        canvas.setOnMouseDragged(e -> {
+            if (draggedNode != null) {
+                // Stop dragging immediately if a wave spawns mid-drag
+                if (!waveManager.getEnemies().isEmpty()) {
+                    draggedNode = null;
+                    canvas.setCursor(Cursor.DEFAULT);
+                    return;
+                }
+
+                double targetX = e.getX();
+                double targetY = e.getY();
+
+                // Clamp distance relative to parent node
+                TreeNode parent = treeManager.searchById(draggedNode.getParentId());
+                if (parent != null) {
+                    double dx = targetX - parent.getX();
+                    double dy = targetY - parent.getY();
+                    double dist = Math.hypot(dx, dy);
+                    if (dist > MAX_BRANCH_DISTANCE) {
+                        targetX = parent.getX() + (dx / dist) * MAX_BRANCH_DISTANCE;
+                        targetY = parent.getY() + (dy / dist) * MAX_BRANCH_DISTANCE;
+                    }
+                }
+
+                // Keep inside canvas margins
+                double margin = 25.0;
+                targetX = Math.max(margin, Math.min(canvas.getWidth() - margin, targetX));
+                targetY = Math.max(margin, Math.min(canvas.getHeight() - margin, targetY));
+
+                draggedNode.setX(targetX);
+                draggedNode.setY(targetY);
+            }
+        });
+
+        canvas.setOnMouseReleased(e -> {
+            draggedNode = null;
+            canvas.setCursor(Cursor.DEFAULT);
+        });
+    }
+
+    private void togglePause() {
+        if (isGameOver) return;
+        isPaused = !isPaused;
+        if (isPaused) {
+            pauseBtn.setText("\u25B6 Resume");
+            pauseBtn.setStyle("-fx-background-color: #10b981; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 6 12; -fx-background-radius: 6; -fx-cursor: hand;");
+        } else {
+            pauseBtn.setText("|| Pause");
+            pauseBtn.setStyle("-fx-background-color: #f59e0b; -fx-text-fill: #050b14; -fx-font-weight: bold; -fx-padding: 6 12; -fx-background-radius: 6; -fx-cursor: hand;");
+        }
     }
 
     private HBox createHUD() {
@@ -94,17 +178,28 @@ public class GameWindow {
         bloomProgressLabel = createHudLabel("\u273F Bloom: 0%", Color.CYAN);
         waveLabel = createHudLabel("\u2694 Wave in: 30s", Color.LIGHTSKYBLUE);
 
-        hud.getChildren().addAll(essenceLabel, sapLabel, amberLabel, griefLabel, coreHpLabel, bloomProgressLabel, waveLabel);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        pauseBtn = new Button("|| Pause");
+        pauseBtn.setFocusTraversable(false);
+        pauseBtn.setStyle("-fx-background-color: #f59e0b; -fx-text-fill: #050b14; -fx-font-weight: bold; -fx-padding: 6 12; -fx-background-radius: 6; -fx-cursor: hand;");
+        pauseBtn.setOnAction(e -> togglePause());
+
+        hud.getChildren().addAll(
+                essenceLabel, sapLabel, amberLabel, griefLabel,
+                coreHpLabel, bloomProgressLabel, waveLabel, spacer, pauseBtn
+        );
         return hud;
     }
-    
+
     private Label createHudLabel(String text, Color color) {
         Label label = new Label(text);
         label.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
         label.setTextFill(color);
         return label;
     }
-    
+
     private void updateHUD() {
         TreeNode root = treeManager.getRootNode();
         essenceLabel.setText(String.format("\u2600 Essence: %.0f", treeManager.getSolarEssence()));
@@ -116,8 +211,9 @@ public class GameWindow {
         double progress = Math.min(100.0, (treeManager.getTotalEnergyAccumulated() / 1000000.0) * 100.0);
         bloomProgressLabel.setText(String.format("\u273F Bloom: %.1f%%", progress));
         waveLabel.setText(String.format("\u2694 Wave %d in: %.0fs", waveManager.getWaveCount() + 1, waveManager.getWaveTimer()));
+        inspectorPanel.refreshAscendState();
     }
-    
+
     private void checkGameConditions() {
         if (treeManager.getGriefPoints() >= 35) {
             triggerGameOver("The lineage has been butchered; the Eldertree dies childless. (Generational Collapse)");
@@ -154,9 +250,13 @@ public class GameWindow {
     }
 
     private void handleAscension() {
-        treeManager.ascend(waveManager.getWaveCount(), canvas.getWidth() / 2, canvas.getHeight() / 2);
-        waveManager.reset();
-        isGameOver = false;
-        inspectorPanel.setSelectedNode(null);
+        if (treeManager.ascend(waveManager.getWaveCount(), canvas.getWidth() / 2, canvas.getHeight() / 2)) {
+            waveManager.reset();
+            isGameOver = false;
+            isPaused = false;
+            pauseBtn.setText("|| Pause");
+            pauseBtn.setStyle("-fx-background-color: #f59e0b; -fx-text-fill: #050b14; -fx-font-weight: bold; -fx-padding: 6 12; -fx-background-radius: 6; -fx-cursor: hand;");
+            inspectorPanel.setSelectedNode(null);
+        }
     }
 }

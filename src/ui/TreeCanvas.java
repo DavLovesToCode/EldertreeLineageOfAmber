@@ -20,11 +20,25 @@ public class TreeCanvas extends Canvas {
         this.waveManager = waveManager;
     }
 
-    public void render(TreeNode selectedNode) {
+    public void render(TreeNode selectedNode, TreeNode draggedNode, boolean isPaused) {
         GraphicsContext gc = getGraphicsContext2D();
         gc.clearRect(0, 0, getWidth(), getHeight());
 
         double elapsedSeconds = System.nanoTime() / 1_000_000_000.0;
+
+        // Draw Parent Tether Range Ring while dragging
+        if (draggedNode != null) {
+            TreeNode parent = treeManager.searchById(draggedNode.getParentId());
+            if (parent != null) {
+                double maxDist = 130.0;
+                gc.save();
+                gc.setStroke(Color.rgb(52, 211, 153, 0.35));
+                gc.setLineWidth(1.5);
+                gc.setLineDashes(6, 6);
+                gc.strokeOval(parent.getX() - maxDist, parent.getY() - maxDist, maxDist * 2, maxDist * 2);
+                gc.restore();
+            }
+        }
 
         // Draw Parent-Child Links
         gc.setLineWidth(2.0);
@@ -45,10 +59,8 @@ public class TreeCanvas extends Canvas {
             double radius = isRoot ? 38.0 : 15.0 + (node.getTier() * 3.0);
 
             if (isRoot) {
-                // Draw the custom Eldertree sprite for the root node
                 EldertreeSprite.drawOnCanvas(gc, node.getX(), node.getY(), node.getTier(), elapsedSeconds);
             } else {
-                // Draw specialized class sprites (Harvester, Protector, Mystic, Catalyst, Sentinel)
                 RoleSprite.drawOnCanvas(gc, node, radius, elapsedSeconds);
             }
 
@@ -66,30 +78,31 @@ public class TreeCanvas extends Canvas {
             gc.setFill(Color.LIME);
             gc.fillRect(node.getX() - radius, barY, radius * 2 * hpPercent, 4);
         }
-	     // Draw Sentinel Defender Units
-	        for (DefenderUnit unit : waveManager.getDefenderUnits()) {
-	            double ux = unit.getX();
-	            double uy = unit.getY();
-	
-	            gc.setFill(Color.rgb(248, 113, 113, 0.35));
-	            gc.fillOval(ux - 9, uy - 9, 18, 18);
-	
-	            gc.setFill(Color.web("#F97316"));
-	            gc.fillPolygon(
-	                    new double[]{ux, ux + 6, ux, ux - 6},
-	                    new double[]{uy - 7, uy, uy + 7, uy},
-	                    4
-	            );
-	            gc.setFill(Color.web("#FEF08A"));
-	            gc.fillOval(ux - 2, uy - 2, 4, 4);
-	
-	            double hpRatio = Math.max(0, unit.getHp() / unit.getMaxHp());
-	            gc.setFill(Color.DARKRED);
-	            gc.fillRect(ux - 7, uy + 8, 14, 2.5);
-	            gc.setFill(Color.CYAN);
-	            gc.fillRect(ux - 7, uy + 8, 14 * hpRatio, 2.5);
+
+        // Draw Sentinel Defender Units
+        for (model.DefenderUnit unit : waveManager.getDefenderUnits()) {
+            double ux = unit.getX();
+            double uy = unit.getY();
+
+            gc.setFill(Color.rgb(248, 113, 113, 0.35));
+            gc.fillOval(ux - 9, uy - 9, 18, 18);
+
+            gc.setFill(Color.web("#F97316"));
+            gc.fillPolygon(
+                    new double[]{ux, ux + 6, ux, ux - 6},
+                    new double[]{uy - 7, uy, uy + 7, uy},
+                    4
+            );
+            gc.setFill(Color.web("#FEF08A"));
+            gc.fillOval(ux - 2, uy - 2, 4, 4);
+
+            double hpRatio = Math.max(0, unit.getHp() / unit.getMaxHp());
+            gc.setFill(Color.DARKRED);
+            gc.fillRect(ux - 7, uy + 8, 14, 2.5);
+            gc.setFill(Color.CYAN);
+            gc.fillRect(ux - 7, uy + 8, 14 * hpRatio, 2.5);
         }
-        
+
         // Draw Enemies
         for (Enemy enemy : waveManager.getEnemies()) {
             gc.setFill(Color.RED);
@@ -97,6 +110,19 @@ public class TreeCanvas extends Canvas {
             gc.setFill(Color.WHITE);
             gc.setFont(Font.font("Segoe UI", 10));
             gc.fillText(enemy.getType().getIcon(), enemy.getX() - 5, enemy.getY() + 4);
+        }
+
+        // Draw Pause Banner
+        if (isPaused) {
+            gc.setFill(Color.rgb(5, 11, 20, 0.45));
+            gc.fillRect(0, 0, getWidth(), getHeight());
+
+            gc.setFill(Color.web("#FBBF24"));
+            gc.setFont(Font.font("Segoe UI", javafx.scene.text.FontWeight.BOLD, 22));
+            String pauseMsg = waveManager.getEnemies().isEmpty()
+                    ? "PAUSED  (Drag branches within tether range)"
+                    : "PAUSED  (Branch movement locked during wave)";
+            gc.fillText(pauseMsg, 20, 36);
         }
     }
 
