@@ -29,7 +29,6 @@ public class StartMenuView extends StackPane {
     private final VBox difficultyBox;
     private final AnimationTimer menuAnimator;
 
-    // Ambient floating spore particles
     private static final int PARTICLE_COUNT = 38;
     private final double[] px = new double[PARTICLE_COUNT];
     private final double[] py = new double[PARTICLE_COUNT];
@@ -37,6 +36,10 @@ public class StartMenuView extends StackPane {
     private final double[] pSize = new double[PARTICLE_COUNT];
     private final double[] pPhase = new double[PARTICLE_COUNT];
     private final boolean[] pIsAmber = new boolean[PARTICLE_COUNT];
+
+    private double menuZoom = 1.0;
+    private static final double MIN_MENU_ZOOM = 0.7;
+    private static final double MAX_MENU_ZOOM = 1.8;
 
     public StartMenuView(Consumer<Difficulty> onStartGame) {
         setStyle("-fx-background-color: #040911;");
@@ -60,7 +63,42 @@ public class StartMenuView extends StackPane {
         difficultyBox.setVisible(false);
         difficultyBox.setManaged(false);
 
-        getChildren().addAll(bgCanvas, mainMenuBox, difficultyBox);
+        // Keep original 1.0 scale by default; zoom only via scroll or +/- keys
+        javafx.scene.Group menuWrapper = new javafx.scene.Group(mainMenuBox, difficultyBox);
+
+        Label zoomHint = new Label("Zoom: 100%  (Scroll or +/- to zoom, R to reset)");
+        zoomHint.setStyle("-fx-text-fill: rgba(148, 163, 184, 0.75); -fx-font-size: 12px; -fx-font-weight: bold;");
+        StackPane.setAlignment(zoomHint, Pos.BOTTOM_LEFT);
+        StackPane.setMargin(zoomHint, new Insets(0, 0, 16, 16));
+
+        getChildren().addAll(bgCanvas, menuWrapper, zoomHint);
+
+        // Scroll-wheel / trackpad zoom in and out
+        setOnScroll(e -> {
+            double delta = (e.getDeltaY() > 0) ? 0.1 : -0.1;
+            applyMenuZoom(menuWrapper, zoomHint, menuZoom + delta);
+        });
+
+        // Keyboard shortcuts: + / - to zoom, R to reset to 100%
+        setFocusTraversable(true);
+        setOnKeyPressed(e -> {
+            switch (e.getCode()) {
+                case R:
+                    applyMenuZoom(menuWrapper, zoomHint, 1.0);
+                    break;
+                case EQUALS:
+                case PLUS:
+                case ADD:
+                    applyMenuZoom(menuWrapper, zoomHint, menuZoom + 0.1);
+                    break;
+                case MINUS:
+                case SUBTRACT:
+                    applyMenuZoom(menuWrapper, zoomHint, menuZoom - 0.1);
+                    break;
+                default:
+                    break;
+            }
+        });
 
         menuAnimator = new AnimationTimer() {
             private long lastNano = 0;
@@ -84,6 +122,13 @@ public class StartMenuView extends StackPane {
         menuAnimator.start();
     }
 
+    private void applyMenuZoom(javafx.scene.Group wrapper, Label hint, double targetZoom) {
+        menuZoom = Math.max(MIN_MENU_ZOOM, Math.min(MAX_MENU_ZOOM, targetZoom));
+        wrapper.setScaleX(menuZoom);
+        wrapper.setScaleY(menuZoom);
+        hint.setText(String.format("Zoom: %.0f%%  (Scroll or +/- to zoom, R to reset)", menuZoom * 100));
+    }
+    
     private void initParticles() {
         Random rng = new Random();
         for (int i = 0; i < PARTICLE_COUNT; i++) {

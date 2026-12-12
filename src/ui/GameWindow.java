@@ -139,21 +139,45 @@ public class GameWindow {
                 togglePause();
             } else if (e.getCode() == KeyCode.F || e.getCode() == KeyCode.DIGIT2) {
                 toggleSpeed();
+            } else if (e.getCode() == KeyCode.R) {
+                canvas.resetZoom();
             }
         });
+        
+        primaryStage.maximizedProperty().addListener((obs, wasMax, isMax) -> {
+            double uiZoom = isMax ? 1.25 : 1.0;
+            gameRoot.getTop().setStyle(String.format(
+                    "-fx-background-color: #0a1322; -fx-border-color: #1e2d4a; -fx-border-width: 0 0 2 0; -fx-font-size: %.1fpx;",
+                    13.0 * uiZoom
+            ));
+            inspectorPanel.setPrefWidth(isMax ? 360 : 300);
+            inspectorPanel.setStyle(String.format(
+                    "-fx-background-color: #09121f; -fx-border-color: #1a2a40; -fx-border-width: 0 0 0 2; -fx-font-size: %.1fpx;",
+                    12.5 * uiZoom
+            ));
+        });
 
+        primaryStage.setTitle("Eldertree: Lineage of Amber");
         primaryStage.setScene(scene);
         primaryStage.show();
     }
 
     private void setupCanvasMouseControls() {
+        canvas.setOnScroll(e -> {
+            double delta = (e.getDeltaY() > 0) ? 0.1 : -0.1;
+            canvas.adjustZoom(delta);
+        });
+
         canvas.setOnMousePressed(e -> {
-            if (waveManager.damageEnemyAt(e.getX(), e.getY(), 50.0)) {
+            double worldX = canvas.screenToWorldX(e.getX());
+            double worldY = canvas.screenToWorldY(e.getY());
+
+            if (waveManager.damageEnemyAt(worldX, worldY, 50.0)) {
                 draggedNode = null;
                 return;
             }
 
-            TreeNode clicked = canvas.findNodeAt(e.getX(), e.getY());
+            TreeNode clicked = canvas.findNodeAt(worldX, worldY);
             inspectorPanel.setSelectedNode(clicked);
 
             boolean waveOngoing = !waveManager.getEnemies().isEmpty();
@@ -173,8 +197,8 @@ public class GameWindow {
                     return;
                 }
 
-                double targetX = e.getX();
-                double targetY = e.getY();
+                double targetX = canvas.screenToWorldX(e.getX());
+                double targetY = canvas.screenToWorldY(e.getY());
 
                 TreeNode parent = treeManager.searchById(draggedNode.getParentId());
                 if (parent != null) {
@@ -187,10 +211,6 @@ public class GameWindow {
                     }
                 }
 
-                double margin = 25.0;
-                targetX = Math.max(margin, Math.min(canvas.getWidth() - margin, targetX));
-                targetY = Math.max(margin, Math.min(canvas.getHeight() - margin, targetY));
-
                 draggedNode.setX(targetX);
                 draggedNode.setY(targetY);
             }
@@ -201,7 +221,7 @@ public class GameWindow {
             canvas.setCursor(Cursor.DEFAULT);
         });
     }
-
+    
     private void togglePause() {
         if (isGameOver) return;
         isPaused = !isPaused;

@@ -4,6 +4,7 @@ import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
 import manager.TreeManager;
 import manager.WaveManager;
 import model.DefenderUnit;
@@ -13,6 +14,9 @@ import model.TreeNode;
 public class TreeCanvas extends Canvas {
     private final TreeManager treeManager;
     private final WaveManager waveManager;
+    private double zoom = 1.0;
+    private static final double MIN_ZOOM = 0.6;
+    private static final double MAX_ZOOM = 2.2;
 
     public TreeCanvas(double width, double height, TreeManager treeManager, WaveManager waveManager) {
         super(width, height);
@@ -20,11 +24,41 @@ public class TreeCanvas extends Canvas {
         this.waveManager = waveManager;
     }
 
+    public void adjustZoom(double delta) {
+        zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + delta));
+    }
+
+    public void resetZoom() {
+        zoom = 1.0;
+    }
+
+    public double getZoom() {
+        return zoom;
+    }
+
+    public double screenToWorldX(double screenX) {
+        double cx = getWidth() / 2.0;
+        return cx + (screenX - cx) / zoom;
+    }
+
+    public double screenToWorldY(double screenY) {
+        double cy = getHeight() / 2.0;
+        return cy + (screenY - cy) / zoom;
+    }
+
     public void render(TreeNode selectedNode, TreeNode draggedNode, boolean isPaused) {
         GraphicsContext gc = getGraphicsContext2D();
         gc.clearRect(0, 0, getWidth(), getHeight());
 
         double elapsedSeconds = System.nanoTime() / 1_000_000_000.0;
+        double cx = getWidth() / 2.0;
+        double cy = getHeight() / 2.0;
+
+        // --- WORLD SPACE (Scaled by camera zoom) ---
+        gc.save();
+        gc.translate(cx, cy);
+        gc.scale(zoom, zoom);
+        gc.translate(-cx, -cy);
 
         // Draw Parent Tether Range Ring while dragging
         if (draggedNode != null) {
@@ -80,7 +114,7 @@ public class TreeCanvas extends Canvas {
         }
 
         // Draw Sentinel Defender Units
-        for (model.DefenderUnit unit : waveManager.getDefenderUnits()) {
+        for (DefenderUnit unit : waveManager.getDefenderUnits()) {
             double ux = unit.getX();
             double uy = unit.getY();
 
@@ -112,13 +146,21 @@ public class TreeCanvas extends Canvas {
             gc.fillText(enemy.getType().getIcon(), enemy.getX() - 5, enemy.getY() + 4);
         }
 
-        // Draw Pause Banner
+        gc.restore();
+        // --- END WORLD SPACE ---
+
+        // Screen-space Zoom Indicator (bottom-left)
+        gc.setFill(Color.rgb(148, 163, 184, 0.75));
+        gc.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
+        gc.fillText(String.format("Zoom: %.0f%%  (Scroll to zoom, R to reset)", zoom * 100), 16, getHeight() - 16);
+
+        // Screen-space Pause Banner
         if (isPaused) {
             gc.setFill(Color.rgb(5, 11, 20, 0.45));
             gc.fillRect(0, 0, getWidth(), getHeight());
 
             gc.setFill(Color.web("#FBBF24"));
-            gc.setFont(Font.font("Segoe UI", javafx.scene.text.FontWeight.BOLD, 22));
+            gc.setFont(Font.font("Segoe UI", FontWeight.BOLD, 22));
             String pauseMsg = waveManager.getEnemies().isEmpty()
                     ? "PAUSED  (Drag branches within tether range)"
                     : "PAUSED  (Branch movement locked during wave)";
