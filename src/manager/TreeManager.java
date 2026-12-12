@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 public class TreeManager {
     private TreeNode rootNode;
     private final List<TreeNode> nodes = new CopyOnWriteArrayList<>();
+    private Difficulty difficulty = Difficulty.ANCIENT;
 
     // Economy & Progression State
     private double solarEssence = 200.0;
@@ -24,9 +25,18 @@ public class TreeManager {
         resetTree(400, 300);
     }
 
+    public void setDifficulty(Difficulty difficulty) {
+        this.difficulty = (difficulty != null) ? difficulty : Difficulty.ANCIENT;
+    }
+
+    public Difficulty getDifficulty() {
+        return difficulty;
+    }
+
     public void resetTree(double centerX, double centerY) {
         nodes.clear();
         TreeNode.resetIdCounter();
+        solarEssence = difficulty.getStartingEssence() + (amberRootsLvl * 500.0);
         rootNode = new TreeNode(-1, 0, Role.PROTECTOR, centerX, centerY);
         rootNode.setMaxHp(1000.0);
         rootNode.setHp(1000.0);
@@ -146,7 +156,7 @@ public class TreeManager {
             for (TreeNode node : nodes) {
                 income += node.getResourceYield(); // Polymorphic call
             }
-            double tick = income * dt;
+            double tick = income * difficulty.getYieldMultiplier() * dt;
             solarEssence += tick;
             totalEnergyAccumulated += tick;
         }
@@ -173,7 +183,6 @@ public class TreeManager {
         if (!canAscend()) return false;
 
         ancientAmber += ((nodes.size() - 1) * 2) + (waveCount * 5);
-        solarEssence = 200.0 + (amberRootsLvl * 500.0);
         griefPoints = 0;
         necroticShockTimer = 0.0;
         resetTree(centerX, centerY);

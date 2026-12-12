@@ -11,14 +11,24 @@ public class WaveManager {
     private final List<DefenderUnit> defenderUnits = new CopyOnWriteArrayList<>();
     private final Map<Integer, Double> sentinelSpawnTimers = new ConcurrentHashMap<>();
 
+    private Difficulty difficulty = Difficulty.ANCIENT;
     private int waveCount = 0;
-    private double waveTimer = 30.0;
+    private double waveTimer = difficulty.getWaveInterval();
+
+    public void setDifficulty(Difficulty difficulty) {
+        this.difficulty = (difficulty != null) ? difficulty : Difficulty.ANCIENT;
+        this.waveTimer = this.difficulty.getWaveInterval();
+    }
+
+    public Difficulty getDifficulty() {
+        return difficulty;
+    }
 
     public void updateTick(double dt, TreeManager treeManager) {
         waveTimer -= dt;
         if (waveTimer <= 0) {
             spawnBlightWave(treeManager);
-            waveTimer = 30.0;
+            waveTimer = difficulty.getWaveInterval();
         }
 
         // 1. Spawn & update Sentinel Defender Units
@@ -39,7 +49,7 @@ public class WaveManager {
             if (dist > 5.0) {
                 enemy.moveToward(target.getX(), target.getY(), dt);
             } else {
-                target.takeDamage(enemy.getType().getDps() * dt);
+                target.takeDamage(enemy.getType().getDps() * difficulty.getEnemyDamageMultiplier() * dt);
                 if (target.getHp() <= 0 && target != rootNode) {
                     treeManager.removeNodeAndDescendants(target);
                     enemies.remove(enemy);
@@ -49,7 +59,6 @@ public class WaveManager {
     }
 
     private void updateSentinelUnits(double dt, TreeManager treeManager) {
-        // Spawn new Thorn Wardens from alive Sentinel nodes when enemies are active
         if (!enemies.isEmpty()) {
             for (TreeNode node : treeManager.getNodes()) {
                 if (node.getRole() != Role.SENTINEL || node.getHp() <= 0) continue;
@@ -72,7 +81,6 @@ public class WaveManager {
             }
         }
 
-        // Update active units & clean up dead units/enemies
         for (DefenderUnit unit : defenderUnits) {
             unit.update(dt, enemies);
             if (!unit.isAlive()) {
@@ -84,7 +92,7 @@ public class WaveManager {
 
     private void spawnBlightWave(TreeManager treeManager) {
         waveCount++;
-        int enemyCount = 2 + waveCount;
+        int enemyCount = Math.max(1, (int) Math.round((2 + waveCount) * difficulty.getEnemyCountMultiplier()));
         EnemyType[] types = EnemyType.values();
         EnemyType type = types[Math.min(waveCount % types.length, types.length - 1)];
 
@@ -122,7 +130,7 @@ public class WaveManager {
         defenderUnits.clear();
         sentinelSpawnTimers.clear();
         waveCount = 0;
-        waveTimer = 30.0;
+        waveTimer = difficulty.getWaveInterval();
     }
 
     public List<Enemy> getEnemies() { return enemies; }

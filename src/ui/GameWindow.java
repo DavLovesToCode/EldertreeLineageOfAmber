@@ -27,21 +27,23 @@ public class GameWindow {
     private InspectorPanel inspectorPanel;
     private Label essenceLabel, sapLabel, amberLabel, griefLabel, bloomProgressLabel, coreHpLabel, waveLabel;
     private Button pauseBtn;
+    private Button speedBtn;
 
     private TreeNode draggedNode = null;
     private boolean isPaused = false;
+    private double speedMultiplier = 1.0;
     private boolean isGameOver = false;
     private boolean isVictory = false;
-    
+
     private static final double MAX_BRANCH_DISTANCE = 130.0;
 
     public void show(Stage primaryStage) {
         primaryStage.setTitle("Eldertree: Lineage of Amber");
 
-        BorderPane root = new BorderPane();
-        root.setStyle("-fx-background-color: #050b14;");
+        BorderPane gameRoot = new BorderPane();
+        gameRoot.setStyle("-fx-background-color: #050b14;");
 
-        root.setTop(createHUD());
+        gameRoot.setTop(createHUD());
 
         canvas = new TreeCanvas(800, 600, treeManager, waveManager);
         Pane canvasContainer = new Pane(canvas);
@@ -49,11 +51,38 @@ public class GameWindow {
         canvas.widthProperty().bind(canvasContainer.widthProperty());
         canvas.heightProperty().bind(canvasContainer.heightProperty());
 
+        final double[] lastCanvasSize = { 820.0, 650.0 };
+        javafx.beans.value.ChangeListener<Number> resizeListener = (obs, oldVal, newVal) -> {
+            double newW = canvas.getWidth();
+            double newH = canvas.getHeight();
+            if (newW > 0 && newH > 0) {
+                double dx = (newW - lastCanvasSize[0]) / 2.0;
+                double dy = (newH - lastCanvasSize[1]) / 2.0;
+                if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+                    for (TreeNode n : treeManager.getNodes()) {
+                        n.setX(n.getX() + dx);
+                        n.setY(n.getY() + dy);
+                    }
+                    for (model.Enemy enemy : waveManager.getEnemies()) {
+                        enemy.setX(enemy.getX() + dx);
+                        enemy.setY(enemy.getY() + dy);
+                    }
+                    for (model.DefenderUnit unit : waveManager.getDefenderUnits()) {
+                        unit.setX(unit.getX() + dx);
+                        unit.setY(unit.getY() + dy);
+                    }
+                    lastCanvasSize[0] = newW;
+                    lastCanvasSize[1] = newH;
+                }
+            }
+        };
+        canvas.widthProperty().addListener(resizeListener);
+        canvas.heightProperty().addListener(resizeListener);
         setupCanvasMouseControls();
-        root.setCenter(canvasContainer);
+        gameRoot.setCenter(canvasContainer);
 
         inspectorPanel = new InspectorPanel(treeManager, this::handleAscension);
-        root.setRight(inspectorPanel);
+        gameRoot.setRight(inspectorPanel);
 
         AnimationTimer timer = new AnimationTimer() {
             private long lastNano = 0;
@@ -64,12 +93,13 @@ public class GameWindow {
                     lastNano = now;
                     return;
                 }
-                double dt = (now - lastNano) / 1e9;
+                double dt = Math.min((now - lastNano) / 1e9, 0.1);
                 lastNano = now;
 
                 if (!isGameOver && !isPaused) {
-                    treeManager.updateTick(dt);
-                    waveManager.updateTick(dt, treeManager);
+                    double effectiveDt = dt * speedMultiplier;
+                    treeManager.updateTick(effectiveDt);
+                    waveManager.updateTick(effectiveDt, treeManager);
                     checkGameConditions();
                 }
 
@@ -77,12 +107,38 @@ public class GameWindow {
                 updateHUD();
             }
         };
-        timer.start();
 
-        Scene scene = new Scene(root, 1120, 700);
+        Scene scene = new Scene(new Region(), 1120, 700);
+
+        StartMenuView startMenu = new StartMenuView(selectedDifficulty -> {
+            treeManager.setDifficulty(selectedDifficulty);
+            waveManager.setDifficulty(selectedDifficulty);
+            waveManager.reset();
+            inspectorPanel.setSelectedNode(null);
+
+            isPaused = false;
+            isGameOver = false;
+            isVictory = false;
+            scene.setRoot(gameRoot);
+            gameRoot.applyCss();
+            gameRoot.layout();
+
+            double startX = canvas.getWidth() > 0 ? canvas.getWidth() / 2.0 : 410.0;
+            double startY = canvas.getHeight() > 0 ? canvas.getHeight() / 2.0 : 320.0;
+            lastCanvasSize[0] = canvas.getWidth() > 0 ? canvas.getWidth() : 820.0;
+            lastCanvasSize[1] = canvas.getHeight() > 0 ? canvas.getHeight() : 650.0;
+            treeManager.resetTree(startX, startY);
+
+            timer.start();
+        });
+        
+        scene.setRoot(startMenu);
         scene.setOnKeyPressed(e -> {
+            if (scene.getRoot() != gameRoot) return;
             if (e.getCode() == KeyCode.P) {
                 togglePause();
+            } else if (e.getCode() == KeyCode.F || e.getCode() == KeyCode.DIGIT2) {
+                toggleSpeed();
             }
         });
 
@@ -92,17 +148,14 @@ public class GameWindow {
 
     private void setupCanvasMouseControls() {
         canvas.setOnMousePressed(e -> {
-            // 1. Check enemy click attack first
             if (waveManager.damageEnemyAt(e.getX(), e.getY(), 50.0)) {
                 draggedNode = null;
                 return;
             }
 
-            // 2. Select node
             TreeNode clicked = canvas.findNodeAt(e.getX(), e.getY());
             inspectorPanel.setSelectedNode(clicked);
 
-            // 3. Only allow dragging non-root branches when no wave is ongoing
             boolean waveOngoing = !waveManager.getEnemies().isEmpty();
             if (!waveOngoing && clicked != null && clicked != treeManager.getRootNode()) {
                 draggedNode = clicked;
@@ -114,7 +167,6 @@ public class GameWindow {
 
         canvas.setOnMouseDragged(e -> {
             if (draggedNode != null) {
-                // Stop dragging immediately if a wave spawns mid-drag
                 if (!waveManager.getEnemies().isEmpty()) {
                     draggedNode = null;
                     canvas.setCursor(Cursor.DEFAULT);
@@ -124,7 +176,6 @@ public class GameWindow {
                 double targetX = e.getX();
                 double targetY = e.getY();
 
-                // Clamp distance relative to parent node
                 TreeNode parent = treeManager.searchById(draggedNode.getParentId());
                 if (parent != null) {
                     double dx = targetX - parent.getX();
@@ -136,7 +187,6 @@ public class GameWindow {
                     }
                 }
 
-                // Keep inside canvas margins
                 double margin = 25.0;
                 targetX = Math.max(margin, Math.min(canvas.getWidth() - margin, targetX));
                 targetY = Math.max(margin, Math.min(canvas.getHeight() - margin, targetY));
@@ -181,6 +231,11 @@ public class GameWindow {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        speedBtn = new Button("\u25B6 1x");
+        speedBtn.setFocusTraversable(false);
+        speedBtn.setStyle("-fx-background-color: #334155; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 6 12; -fx-background-radius: 6; -fx-cursor: hand;");
+        speedBtn.setOnAction(e -> toggleSpeed());
+
         pauseBtn = new Button("|| Pause");
         pauseBtn.setFocusTraversable(false);
         pauseBtn.setStyle("-fx-background-color: #f59e0b; -fx-text-fill: #050b14; -fx-font-weight: bold; -fx-padding: 6 12; -fx-background-radius: 6; -fx-cursor: hand;");
@@ -188,9 +243,22 @@ public class GameWindow {
 
         hud.getChildren().addAll(
                 essenceLabel, sapLabel, amberLabel, griefLabel,
-                coreHpLabel, bloomProgressLabel, waveLabel, spacer, pauseBtn
+                coreHpLabel, bloomProgressLabel, waveLabel, spacer, speedBtn, pauseBtn
         );
         return hud;
+    }
+
+    private void toggleSpeed() {
+        if (isGameOver) return;
+        if (speedMultiplier == 1.0) {
+            speedMultiplier = 2.0;
+            speedBtn.setText("\u25B6\u25B6 2x");
+            speedBtn.setStyle("-fx-background-color: #06b6d4; -fx-text-fill: #050b14; -fx-font-weight: bold; -fx-padding: 6 12; -fx-background-radius: 6; -fx-cursor: hand;");
+        } else {
+            speedMultiplier = 1.0;
+            speedBtn.setText("\u25B6 1x");
+            speedBtn.setStyle("-fx-background-color: #334155; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 6 12; -fx-background-radius: 6; -fx-cursor: hand;");
+        }
     }
 
     private Label createHudLabel(String text, Color color) {

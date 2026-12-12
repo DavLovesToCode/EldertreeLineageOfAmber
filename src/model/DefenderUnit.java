@@ -63,6 +63,14 @@ public class DefenderUnit {
     public boolean isAlive() {
         return hp > 0 && lifeTime > 0;
     }
+    
+    public void setX(double x) {
+        this.x = x;
+    }
+
+    public void setY(double y) {
+        this.y = y;
+    }
 
     public int getOwnerNodeId() { return ownerNodeId; }
     public double getX() { return x; }

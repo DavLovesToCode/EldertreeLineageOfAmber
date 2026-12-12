@@ -75,6 +75,7 @@ public class InspectorPanel extends VBox {
         queryOutput = new TextArea();
         queryOutput.setEditable(false);
         queryOutput.setPrefRowCount(5);
+        VBox.setVgrow(queryOutput, javafx.scene.layout.Priority.ALWAYS);
         queryOutput.setStyle("-fx-control-inner-background: #050b14; -fx-text-fill: #e2e8f0; -fx-font-size: 11px;");
 
         ascendBtn = createStyledBtn("\u2728 Ascend Eldertree", "#8b5cf6");
@@ -153,10 +154,15 @@ public class InspectorPanel extends VBox {
             evolveBtn.setDisable(true);
             pruneBtn.setDisable(true);
         } else {
+            boolean isRoot = (selectedNode == treeManager.getRootNode());
             double sproutCost = 100.0 * Math.pow(1.3, selectedNode.getGeneration());
             double evolveCost = 500.0 * selectedNode.getTier();
 
-            inspectorTitle.setText(selectedNode.getRole().getIcon() + " " + selectedNode.getRole().getName() + " (Gen " + selectedNode.getGeneration() + ")");
+            String displayTitle = isRoot
+                    ? "\u2740 Eldertree Core (Gen 0)"
+                    : selectedNode.getRole().getIcon() + " " + selectedNode.getRole().getName() + " (Gen " + selectedNode.getGeneration() + ")";
+            inspectorTitle.setText(displayTitle);
+
             inspectorStats.setText(String.format("ID: #%d | Tier: %d/5\nHP: %.0f/%.0f\nResource Yield: %.1f/s\nHeal Power: %.1f/s",
                     selectedNode.getId(), selectedNode.getTier(), selectedNode.getHp(), selectedNode.getMaxHp(),
                     selectedNode.getResourceYield(), selectedNode.getHealPower()));
@@ -166,8 +172,8 @@ public class InspectorPanel extends VBox {
 
             sproutBtn.setDisable(false);
             evolveBtn.setDisable(selectedNode.getTier() >= 5);
-            pruneBtn.setDisable(selectedNode == treeManager.getRootNode());
-        }
+            pruneBtn.setDisable(isRoot);
+        }        
         refreshAscendState();
     }
 }
